@@ -6,12 +6,12 @@
     large:  { w: 1300, h: 600, gh: 180, n: 5 }
   };
   const PR = 18, BR = 10, POST_R = 6, GD = 34;     // oyuncu, top, direk yarıçapı; kale derinliği
-  const ACC = 640, SPRINT_MUL = 1.55, PDAMP = 0.965, BDAMP = 0.9915;
+  const MAXV = 300, SPRINTV = 460, BDAMP = 0.9915;   // anlık hız: tuşa basınca tam hız, bırakınca sıfır
   const PM = 3, BM = 1;                              // kütleler
 
   function createState(size) {
     const S = SIZES[size] || SIZES.medium;
-    return { S, ball: { x: 0, y: 0, vx: 0, vy: 0, spin: 0, r: BR }, players: {}, events: [], goal: null };
+    return { S, ball: { x: 0, y: 0, vx: 0, vy: 0, spin: 0, r: BR }, players: {}, events: [], hits: [], goal: null };
   }
 
   function addPlayer(st, id, team, num) {
@@ -62,7 +62,7 @@
     const cross = p.vx * ny - p.vy * nx;                 // yanal hız -> falso
     b.spin = Math.max(-1, Math.min(1, cross / 260)) * (0.4 + c);
     st.events.push({ t: 'kick', x: b.x, y: b.y, p: c, nx, ny });
-    p.cool = 0.12; p.charge = 0;
+    p.cool = 0.12; p.charge = 0; st.hits.push(p.id);
   }
 
   function step(st, dt) {
@@ -75,12 +75,8 @@
       if (m > 0) { dx /= m; dy /= m; }
       p.sprinting = !!(inp.sprint && m > 0 && p.st > 0.04);
       p.st = Math.max(0, Math.min(1, p.st + (p.sprinting ? -0.32 : 0.18) * dt));
-      const a = ACC * (p.sprinting ? SPRINT_MUL : 1);
-            if (m === 0) { p.vx = 0; p.vy = 0; }                 // tuş bırakılınca anında dur
-      else {
-        p.vx += dx * a * dt; p.vy += dy * a * dt;
-        const f = Math.pow(PDAMP, dt * 60); p.vx *= f; p.vy *= f;
-      }
+      const sp = p.sprinting ? SPRINTV : MAXV;
+      p.vx = dx * sp; p.vy = dy * sp;                      // anlık başlama / anında durma
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.cool = Math.max(0, p.cool - dt);
 
@@ -116,6 +112,7 @@
     for (const id of ids) {
       const p = st.players[id];
       const imp = collide(p, b, 1 / PM, 1 / BM, 0.55);
+      if (imp > 0) st.hits.push(id);                   // topa dokunan oyuncu (gol/asist takibi)
       if (imp > 140) st.events.push({ t: 'touch', x: b.x, y: b.y, v: imp });
     }
     // direk - top
