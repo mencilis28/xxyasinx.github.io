@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Siber Güvenlik 101 | Eğitim Paneli</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --text-color: #c9d1d9;
+            --primary-color: #58a6ff;
+            --accent-color: #238636;
+            --card-bg: #161b22;
+            --border-color: #30363d;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+        }
+
+        header {
+            background: linear-gradient(135deg, #1f242d 0%, #0d1117 100%);
+            padding: 3rem 1rem;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        header h1 {
+            color: var(--primary-color);
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        header p {
+            font-size: 1.2rem;
+            color: #8b949e;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1.5rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 4px 15px rgba(88, 166, 255, 0.1);
+            border-color: var(--primary-color);
+        }
+
+        .card h2 {
+            color: var(--primary-color);
+            font-size: 1.3rem;
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card ul {
+            padding-left: 1.2rem;
+        }
+
+        .card li {
+            margin-bottom: 0.8rem;
+        }
+
+        .badge {
+            background-color: var(--accent-color);
+            color: white;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+
+        footer {
+            text-align: center;
+            padding: 2rem;
+            margin-top: 3rem;
+            border-top: 1px solid var(--border-color);
+            color: #8b949e;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Siber Güvenlik 101</h1>
+        <p>Temel Savunma ve Farkındalık Eğitimi</p>
+    </header>
+
+    <div class="container">
+        <!-- Kart 1 -->
+        <div class="card">
+            <h2>🛡️ 1. Güçlü Parola Yönetimi</h2>
+            <p>Hesaplarınızın güvenliği, en zayıf halka olan parolanızla başlar.</p>
+            <ul>
+                <li>Büyük/küçük harf, sayı ve sembol kullanın (Örn: <i>Güçlü_Parola123!</i>).</li>
+                <li>Asla tüm hesaplarda aynı parolayı kullanmayın.</li>
+                <li>İki Faktörlü Doğrulama'yı (2FA) mutlaka aktif edin.</li>
+            </ul>
+        </div>
+
+        <!-- Kart 2 -->
+        <div class="card">
+            <h2>🎣 2. Oltalama (Phishing) Saldırıları</h2>
+            <p>Siber saldırıların %90'ı e-posta veya mesaj yoluyla başlar.</p>
+            <ul>
+                <li>Beklemediğiniz e-postalardaki linklere tıklamayın.</li>
+                <li>Kısaltılmış (bit.ly gibi) şüpheli linklere karşı dikkatli olun.</li>
+                <li>E-postayı gönderenin e-posta adresini (domainini) mutlaka kontrol edin.</li>
+            </ul>
+        </div>
+
+        <!-- Kart 3 -->
+        <div class="card">
+            <h2>🌐 3. Genel Ağ Güvenliği</h2>
+            <p>Halka açık Wi-Fi ağları büyük risk taşır.</p>
+            <ul>
+                <li>Kafe, havalimanı gibi yerlerde bankacılık işlemi yapmayın.</li>
+                <li>Mümkünse kendi mobil verinizi kullanın.</li>
+                <li>Zorunluysa mutlaka bir VPN kullanın.</li>
+            </ul>
+        </div>
+
+        <!-- Kart 4 -->
+        <div class="card">
+            <h2>💻 4. Güncellemeler ve Yedekleme</h2>
+            <p>Sisteminizi güncel tutmak açıkları kapatır.</p>
+            <ul>
+                <li>İşletim sistemi ve uygulamaları her zaman güncelleyin.</li>
+                <li>Önemli dosyalarınızı harici disk veya bulutta yedekleyin (3-2-1 kuralı).</li>
+                <li>Güvenilir olmayan kaynaklardan program indirmeyin.</li>
+            </ul>
+        </div>
+    </div>
+
+    <footer>
+        <p>Bu site eğitim amaçlı hazırlanmıştır. Güvenliğiniz sizin elinizde! <span class="badge">v1.0</span></p>
+    </footer>
+
+</body>
+</html>
