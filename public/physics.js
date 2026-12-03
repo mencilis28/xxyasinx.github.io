@@ -76,8 +76,11 @@
       p.sprinting = !!(inp.sprint && m > 0 && p.st > 0.04);
       p.st = Math.max(0, Math.min(1, p.st + (p.sprinting ? -0.32 : 0.18) * dt));
       const a = ACC * (p.sprinting ? SPRINT_MUL : 1);
-      p.vx += dx * a * dt; p.vy += dy * a * dt;
-      const f = Math.pow(PDAMP, dt * 60); p.vx *= f; p.vy *= f;
+            if (m === 0) { p.vx = 0; p.vy = 0; }                 // tuş bırakılınca anında dur
+      else {
+        p.vx += dx * a * dt; p.vy += dy * a * dt;
+        const f = Math.pow(PDAMP, dt * 60); p.vx *= f; p.vy *= f;
+      }
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.cool = Math.max(0, p.cool - dt);
 
