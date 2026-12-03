@@ -18,7 +18,7 @@ function newRoom(hostId, name, st) {
   const r = {
     id: 'R' + rid++, name: clean(name, 24) || 'Oda', host: hostId,
     settings: { size: 'medium', time: 5, goals: 5, bots: true },
-    members: {}, phase: 'lobby', score: { red: 0, blue: 0 }, timeLeft: 0, freeze: 0, state: null, tick: 0
+    members: {}, phase: 'lobby', score: { red: 0, blue: 0 }, timeLeft: 0, freeze: 0, state: null, tick: 0, touches: [], stats: {}, clock: 0
   };
   applySettings(r, st);
   rooms[r.id] = r;
@@ -49,6 +49,39 @@ function listInfo() {
 
 function broadcastRoom(r) { io.to(r.id).emit('room', lobbyInfo(r)); }
 function broadcastList() { io.emit('roomList', listInfo()); }
+
+/* ---- gol / asist istatistiği ---- */
+function nameOf(r, id) { return id && r.members[id] ? r.members[id].name : null; }
+function addStat(r, id, k) { if (!id) return; const s = r.stats[id] || (r.stats[id] = {}); s[k] = (s[k] || 0) + 1; }
+function statsList(r) {
+  return Object.values(r.members).filter(m => m.team !== 'spec').map(m => {
+    const s = r.stats[m.id] || {};
+    return { id: m.id, name: m.name, num: m.num, team: m.team, g: s.g || 0, a: s.a || 0, og: s.og || 0 };
+  });
+}
+function sendStats(r) { io.to(r.id).emit('stats', statsList(r)); }
+function trackHits(r) {                                  // topa dokunuş sırası
+  const st = r.state;
+  for (const id of st.hits) {
+    const p = st.players[id]; if (!p) continue;
+    const L = r.touches, last = L[L.length - 1];
+    if (last && last.id === id) last.t = r.clock;
+    else { L.push({ id, team: p.team, t: r.clock }); if (L.length > 4) L.shift(); }
+  }
+  st.hits.length = 0;
+}
+function goalCredit(r, team) {
+  const L = r.touches, last = L[L.length - 1];
+  const out = { scorer: null, assist: null, og: false };
+  if (!last) return out;
+  out.scorer = nameOf(r, last.id);
+  if (last.team === team) {
+    addStat(r, last.id, 'g');
+    const prev = L[L.length - 2];
+    if (prev && prev.team === team && r.clock - prev.t < 6) { addStat(r, prev.id, 'a'); out.assist = nameOf(r, prev.id); }
+  } else { addStat(r, last.id, 'og'); out.og = true; }
+  return out;
+}
 
 function addMember(r, sock, d) {
   const m = { id: sock.id, name: clean(d.name, 14) || 'Oyuncu', num: Math.max(0, Math.min(99, +d.num || 10)), pat: Math.max(0, Math.min(3, +d.pat || 0)), team: 'spec' };
@@ -84,16 +117,17 @@ function startMatch(r) {
   r.state = P.createState(r.settings.size);
   Object.values(r.members).forEach(m => { if (m.team !== 'spec') P.addPlayer(r.state, m.id, m.team, m.num); });
   P.resetPositions(r.state);
-  r.score = { red: 0, blue: 0 };
+  r.score = { red: 0, blue: 0 }; r.stats = {}; r.touches = []; r.clock = 0;
   r.timeLeft = r.settings.time * 60;
   r.phase = 'playing'; r.freeze = 2.2;
   io.to(r.id).emit('start', { size: r.settings.size });
+  sendStats(r);
   io.to(r.id).emit('ev', [{ t: 'whistle' }]);
   broadcastRoom(r); broadcastList();
 }
 
 function endMatch(r) {
-  r.phase = 'ended'; r.freeze = 6;
+  r.phase = 'ended'; r.freeze = 6; sendStats(r);
   io.to(r.id).emit('ev', [{ t: 'whistle', long: true }]);
 }
 
@@ -115,7 +149,7 @@ io.on('connection', sock => {
     const r = rooms[d.room]; if (!r) return;
     leave(sock); addMember(r, sock, d);
     broadcastRoom(r); broadcastList();
-    if (r.phase === 'playing' || r.phase === 'goal') sock.emit('start', { size: r.settings.size });
+    if (r.phase === 'playing' || r.phase === 'goal') { sock.emit('start', { size: r.settings.size }); sock.emit('stats', statsList(r)); }
   });
   sock.on('team', t => {
     const r = rooms[sock.data.room]; if (!r || !r.members[sock.id] || !['red', 'blue', 'spec'].includes(t)) return;
@@ -133,6 +167,12 @@ io.on('connection', sock => {
     const r = rooms[sock.data.room]; if (!r || !r.state) return;
     const p = r.state.players[sock.id]; if (!p || !i) return;
     p.input = { dx: Math.max(-1, Math.min(1, +i.dx || 0)), dy: Math.max(-1, Math.min(1, +i.dy || 0)), kick: !!i.kick, sprint: !!i.sprint };
+  });
+  sock.on('chat', t => {
+    const r = rooms[sock.data.room]; const m = r && r.members[sock.id]; if (!m) return;
+    const now = Date.now(); if (now - (sock.data.lastChat || 0) < 600) return; sock.data.lastChat = now;
+    const text = clean(t, 120).trim(); if (!text) return;
+    io.to(r.id).emit('chat', { name: m.name, team: m.team, text });
   });
   sock.on('leave', () => leave(sock));
   sock.on('disconnect', () => leave(sock));
@@ -157,16 +197,19 @@ setInterval(() => {
     if (r.freeze > 0) {
       r.freeze -= TICK;
       if (r.freeze <= 0) {
-        if (r.phase === 'goal') { P.resetPositions(st); r.phase = 'playing'; r.freeze = 1.2; io.to(r.id).emit('ev', [{ t: 'whistle' }]); }
+        if (r.phase === 'goal') { P.resetPositions(st); r.touches = []; r.phase = 'playing'; r.freeze = 1.2; io.to(r.id).emit('ev', [{ t: 'whistle' }]); }
         else if (r.phase === 'ended') { r.phase = 'lobby'; r.state = null; io.to(r.id).emit('lobby'); broadcastRoom(r); broadcastList(); continue; }
       }
     } else if (r.phase === 'playing') {
       Object.values(st.players).forEach(p => { if (p.id.startsWith('bot_')) P.botInput(st, p); });
       P.step(st, TICK);
-      r.timeLeft -= TICK;
+      r.clock += TICK; r.timeLeft -= TICK;
+      trackHits(r);
       if (st.goal) {
+        const gc = goalCredit(r, st.goal);
         r.score[st.goal]++;
-        io.to(r.id).emit('ev', [{ t: 'goal', team: st.goal, x: st.ball.x, y: st.ball.y }]);
+        io.to(r.id).emit('ev', [{ t: 'goal', team: st.goal, x: st.ball.x, y: st.ball.y, scorer: gc.scorer, assist: gc.assist, og: gc.og }]);
+        sendStats(r);
         st.goal = null;
         if (r.score.red >= r.settings.goals || r.score.blue >= r.settings.goals) endMatch(r);
         else { r.phase = 'goal'; r.freeze = 4.6; }
