@@ -54,6 +54,8 @@
   function show(name) {
     ['menu', 'lobby'].forEach(n => $(n).classList.toggle('hide', n !== name));
     $('hud').classList.toggle('hide', name !== 'hud');
+    $('chat').classList.toggle('hide', name === 'menu');
+    if (name === 'menu') $('chatLog').innerHTML = '';
     inGame = name === 'hud';
   }
   const prof = () => ({ name: $('nick').value.trim() || 'Oyuncu', num: +$('num').value || 10, pat: +$('pat').value });
@@ -100,8 +102,8 @@
     $('lInfo').textContent = host ? 'En az bir oyuncu bir takımda olmalı. Botlar eksik yerleri doldurur.' : 'Kurucunun maçı başlatmasını bekle.';
   });
 
-  sock.on('start', d => { S = Physics.SIZES[d.size]; buf = []; rbuf = null; tgt = null; disp.p = []; show('hud'); $('banner').classList.add('hide'); });
-  sock.on('lobby', () => { S = null; tgt = null; show('lobby'); });
+  sock.on('start', d => { S = Physics.SIZES[d.size]; buf = []; rbuf = null; tgt = null; disp.p = []; show('hud'); $('banner').classList.add('hide'); ended = false; renderStats(); });
+  sock.on('lobby', () => { S = null; tgt = null; show('lobby'); ended = false; renderStats(); });
 
   /* ---------------- Olaylar / ağ ---------------- */
   function banner(txt, t) { const b = $('banner'); b.textContent = txt; b.classList.remove('hide'); bannerT = t; }
@@ -111,7 +113,9 @@
     else if (ev.t === 'post') sfx.post(); else if (ev.t === 'net') sfx.net();
     else if (ev.t === 'whistle') sfx.whistle(ev.long);
     else if (ev.t === 'goal') {
-      sfx.goal(); sfx.whistle(); banner('GOL! ' + TN[ev.team], 2.2);
+      sfx.goal(); sfx.whistle();
+      const who = ev.scorer ? (ev.og ? ev.scorer + ' (kendi kalesine)' : ev.scorer) : TN[ev.team];
+      banner('GOL! ' + who + (ev.assist ? ' · asist: ' + ev.assist : ''), 2.6);
       rbuf = buf.slice(-60); ridx = 0; rdelay = 0.5;                // ağır çekim tekrar için son ~2 sn
     }
     Renderer.event(ev);
@@ -119,6 +123,7 @@
 
   sock.on('snap', s => {
     tgt = s;
+    if (ended !== (s.ph === 'ended')) { ended = s.ph === 'ended'; renderStats(); }
     if (s.ph === 'playing' && !s.fr) { buf.push(s); if (buf.length > 90) buf.shift(); }
     $('sRed').textContent = s.sc.red; $('sBlue').textContent = s.sc.blue;
     $('tm').textContent = Math.floor(s.t / 60) + ':' + String(s.t % 60).padStart(2, '0');
@@ -131,11 +136,50 @@
     }
   });
 
+  /* ---------------- İstatistik tablosu + sohbet ---------------- */
+  let stats = [], showStats = false, ended = false;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function renderStats() {
+    const el = $('stats'), vis = inGame && (showStats || ended);
+    el.classList.toggle('hide', !vis); if (!vis) return;
+    const col = t => `<div><div class="disp text-xl font-semibold mb-1" style="color:${t === 'red' ? '#ff5468' : '#4ea1ff'}">${TN[t]}</div>
+      <table class="w-full text-sm"><thead class="text-slate-400"><tr><th class="text-left font-normal">Oyuncu</th><th class="font-normal">Gol</th><th class="font-normal">Asist</th><th class="font-normal">KK</th></tr></thead><tbody>${
+      stats.filter(s => s.team === t).sort((a, b) => b.g - a.g || b.a - a.a).map(s =>
+        `<tr><td>${esc(s.num)} ${esc(s.name)}</td><td class="text-center">${s.g}</td><td class="text-center">${s.a}</td><td class="text-center">${s.og}</td></tr>`).join('')}</tbody></table></div>`;
+    el.innerHTML = `<div class="grid grid-cols-2 gap-6">${col('red')}${col('blue')}</div>`;
+  }
+  sock.on('stats', s => { stats = s; renderStats(); });
+
+  const chatIn = $('chatIn'), chatLog = $('chatLog');
+  sock.on('chat', m => {
+    const d = document.createElement('div'); d.className = 'glass rounded-lg px-2 py-1';
+    d.style.transition = 'opacity 1s';
+    const n = document.createElement('b'); n.style.color = m.team === 'red' ? '#ff5468' : m.team === 'blue' ? '#4ea1ff' : '#aab4c4'; n.textContent = m.name + ': ';
+    const t = document.createElement('span'); t.textContent = m.text;
+    d.append(n, t); chatLog.appendChild(d);
+    while (chatLog.children.length > 7) chatLog.firstChild.remove();
+    setTimeout(() => { if (inGame) d.style.opacity = '0.25'; }, 9000);
+  });
+  chatIn.addEventListener('focus', () => { for (const k in keys) keys[k] = false; });
+  chatIn.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.code === 'Enter') { const t = chatIn.value.trim(); if (t) sock.emit('chat', t); chatIn.value = ''; chatIn.blur(); }
+    else if (e.code === 'Escape') { chatIn.value = ''; chatIn.blur(); }
+  });
+
   /* ---------------- Kontroller ---------------- */
   const keys = {}; let mouse = false;
   const kmap = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'k', KeyX: 'k', ShiftLeft: 's', ShiftRight: 's' };
-  addEventListener('keydown', e => { if (!inGame || !kmap[e.code]) return; keys[kmap[e.code]] = true; e.preventDefault(); });
-  addEventListener('keyup', e => { if (kmap[e.code]) keys[kmap[e.code]] = false; });
+  addEventListener('keydown', e => {
+    if (document.activeElement === chatIn) return;
+    if (e.code === 'Tab' && inGame) { e.preventDefault(); if (!showStats) { showStats = true; renderStats(); } return; }
+    if (e.code === 'Enter' && room) { e.preventDefault(); chatIn.focus(); return; }
+    if (!inGame || !kmap[e.code]) return; keys[kmap[e.code]] = true; e.preventDefault();
+  });
+  addEventListener('keyup', e => {
+    if (e.code === 'Tab') { showStats = false; renderStats(); return; }
+    if (kmap[e.code]) keys[kmap[e.code]] = false;
+  });
   $('c').addEventListener('mousedown', e => { if (e.button === 0) mouse = true; });
   addEventListener('mouseup', () => mouse = false);
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse = false; });
